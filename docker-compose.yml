@@ -2,42 +2,118 @@ services:
   api:
     build: ./api
     container_name: lab-api
-    networks: [redlab]
+    networks: [backend]                    # solo backend (interna, sin egress ni acceso directo del atacante)
     ports:
       - "127.0.0.1:5000:5000"
     volumes:
       - apilogs:/var/log/api
+    cpu_shares: 512                        # 5.11 (campo legacy que verifica docker-bench)
+    environment:
+      # Secreto de firma de los JWT de vida corta (Fase 3). Cambiar en produccion.
+      - JWT_SECRET=lab-secreto-jwt-fase3-cambiar
+    # --- Hardening de contenedor (CIS Docker) ---
+    read_only: true                       # 5.12  FS raiz de solo lectura
+    tmpfs:
+      - /tmp                              # DB SQLite efimera (se re-siembra al arrancar)
+    cap_drop: [ALL]                        # minimos privilegios
+    security_opt:
+      - no-new-privileges:true             # 5.25 / 2.18
+    sysctls:
+      - net.ipv4.ping_group_range=0 2000   # ICMP sin privilegios (ping sin CAP_NET_RAW)
+    mem_limit: 256m                        # 5.10
+    cpus: 0.50                             # 5.11
+    pids_limit: 128                        # 5.28
+    healthcheck:                           # 4.6 / 5.26
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:5000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
 
   nginx:
     image: nginx:stable
     container_name: lab-nginx
     depends_on: [api]
-    networks: [redlab]
+    networks: [frontend, backend]          # puente: expuesto al atacante (frontend) y a la API (backend)
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"                # 5.13 enlazar a loopback (lab local)
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    # --- Hardening de contenedor ---
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /var/cache/nginx
+      - /var/log/nginx
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETGID, SETUID]  # minimos para servir en :80 y bajar a worker
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    cpus: 0.50
+    cpu_shares: 512
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     restart: unless-stopped
 
   atacante:
     build: ./atacante
     container_name: lab-atacante
-    networks: [redlab]
+    networks: [frontend]                   # solo frontend: alcanza a nginx, NO a la API directamente
+    # --- Hardening parcial ---
+    # Se mantiene root a proposito: es la caja de pentest (Equipo Rojo), nmap
+    # y otras herramientas requieren privilegios. Sin read_only (es un toolbox).
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: 0.50
+    cpu_shares: 512
+    pids_limit: 256
     restart: unless-stopped
 
   wazuh:
     build: ./wazuh
     container_name: lab-wazuh
     hostname: lab-wazuh
-    networks: [redlab]
+    networks: [siem]                       # SIEM aislado: recibe los logs por volumen, no por red
     volumes:
       - apilogs:/var/log/api:ro
+    # --- Hardening parcial ---
+    # Wazuh Manager requiere root y FS escribible por diseno (/var/ossec);
+    # no se aplica read_only ni usuario no-root. Si se limitan recursos.
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1g
+    cpus: 1.00
+    cpu_shares: 768
+    pids_limit: 512
+    healthcheck:
+      test: ["CMD-SHELL", "/var/ossec/bin/wazuh-control status | grep -q 'wazuh-analysisd is running'"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     restart: unless-stopped
 
 networks:
-  redlab:
+  # Zona expuesta (con salida a internet): puerta de entrada y caja de pentest.
+  frontend:
     driver: bridge
+  # Zona de aplicacion: interna, SIN salida a internet. Solo nginx<->api.
+  backend:
+    driver: bridge
+    internal: true
+  # Zona SIEM: interna y aislada. Wazuh lee los logs por el volumen compartido.
+  siem:
+    driver: bridge
+    internal: true
 
 volumes:
   apilogs:

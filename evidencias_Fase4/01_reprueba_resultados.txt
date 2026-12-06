@@ -1,0 +1,46 @@
+===========================================================================
+ FASE 4 - RE-PRUEBA SOBRE EL ENTORNO ENDURECIDO (medicion)
+ Fecha: 2026-12-06
+ Metodo: se repiten los ataques de Fase 1 desde lab-atacante (sin credenciales)
+         contra http://nginx, y se mide bloqueo, deteccion y tiempo a la alerta.
+===========================================================================
+
+RESULTADOS POR ATAQUE
+---------------------
+[1] SQLi bypass  (POST /login  admin' -- )
+    Bloqueo   : HTTP 401  (BLOQUEADO; sin bypass)
+    Deteccion : Regla 100102 (level 12)  DISPARA
+    ts peticion 18:28:24.782  ->  alerta 18:28:24   (sub-segundo)
+
+[2] BOLA enumeracion (GET /users/1..5, sin token)
+    Bloqueo   : HTTP 401 x5  (BLOQUEADO; sin fuga de datos)
+    Deteccion : Regla 100103 (base) + 100104 (correlacion) DISPARAN
+    ts peticion 18:28:24.799..0.859  ->  alerta 18:28:24   (sub-segundo)
+
+[3] Inyeccion de comandos (POST /ping  host=127.0.0.1; id)
+    Bloqueo   : HTTP 401  (BLOQUEADO; sin ejecucion de 'id')
+    Deteccion : Regla 100101 (level 12)  DISPARA
+    ts peticion 18:28:24.859  ->  alerta 18:28:24   (sub-segundo)
+
+[4] Reconocimiento de red (nmap)
+    nmap -p 80,5000 api    -> "Failed to resolve api"  (API INALCANZABLE por segmentacion)
+    nmap -p 80,5000 nginx  -> 80/tcp open, 5000/tcp closed
+    Deteccion : 0 alertas  (brecha conocida: recon de red fuera del alcance del SIEM
+                basado en logs de aplicacion). Mitigacion: superficie reducida (la API
+                ya no es alcanzable directamente desde el atacante).
+
+===========================================================================
+ METRICAS (ataques de aplicacion: SQLi, BOLA, inyeccion de comandos)
+===========================================================================
+  % BLOQUEADO      : 100 %  (3/3)     [Fase 1: 0 % - los 3 eran explotables]
+  % DETECTADO      : 100 %  (3/3)
+  TIEMPO A ALERTA  : < 1 s  (mismo segundo que la peticion)
+  RECON (nmap)     : no detectado (brecha), pero bloqueado por segmentacion
+
+COMPARATIVO FASE 1 vs FASE 4
+----------------------------
+  Ataque                 Fase 1 (vulnerable)        Fase 4 (endurecido)
+  SQLi / bypass          EXITO (entra como admin)   401 + detectado (100102)
+  BOLA / IDOR            EXITO (saldo de otros)     401 + detectado (100104)
+  Inyeccion de comandos  EXITO (RCE uid=0 root)     401 + detectado (100101)
+  Nmap recon             alcanzaba api:5000         api inalcanzable (segmentacion)

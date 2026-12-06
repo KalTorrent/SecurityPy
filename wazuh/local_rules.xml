@@ -6,7 +6,7 @@
     <field name="event">api_request</field>
     <description>API REST: peticion recibida</description>
   </rule>
-
+  
   <!-- Inyeccion de comandos: ; | ` $( && en el cuerpo -->
   <rule id="100101" level="12">
     <if_sid>100100</if_sid>
@@ -28,6 +28,24 @@
       <id>T1190</id>
     </mitre>
     <group>sql_injection,attack,</group>
+  </rule>
+
+  <!-- Base para BOLA: consulta a un objeto de usuario GET /users/<id> -->
+ <rule id="100103" level="3">
+    <if_sid>100100</if_sid>
+    <field name="path" type="pcre2">^/users/\d+$</field>
+    <description>API REST: consulta a objeto de usuario</description>
+  </rule>
+
+  <!-- BOLA / IDOR: muchas consultas a objetos en poco tiempo (enumeracion) -->
+  <rule id="100104" level="10" frequency="2" timeframe="60">
+    <if_matched_sid>100103</if_matched_sid>
+    <same_source_ip />
+    <description>Posible enumeracion BOLA/IDOR en la API REST</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>bola,attack,</group>
   </rule>
 
 </group>

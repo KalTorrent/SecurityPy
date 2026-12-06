@@ -1,0 +1,36 @@
+===========================================================================
+ FASE 3 - PASO 5: SEGMENTACION DE RED (vía Docker Compose)
+ Fecha: 2026-12-06
+ Enfoque: segmentacion a nivel de Compose (reversible, scoped al lab).
+   No se modifico la cadena DOCKER-USER del host para no afectar a otros
+   contenedores de Docker Desktop. Se documenta como alternativa valida.
+===========================================================================
+
+DISENO POR ZONAS
+----------------
+  frontend  (bridge, con egress)   : nginx, atacante
+  backend   (internal, SIN egress) : nginx, api
+  siem      (internal, aislada)    : wazuh  (recibe logs por volumen, no por red)
+
+Efecto de seguridad:
+  - El atacante (solo en frontend) NO alcanza la API directamente; solo via Nginx.
+  - La API (solo en backend interno) no tiene salida a internet (defensa en
+    profundidad frente a reverse shell / exfiltracion).
+  - El SIEM queda aislado; ingiere los logs por el volumen compartido apilogs.
+
+VERIFICACION DE AISLAMIENTO (desde los contenedores)
+----------------------------------------------------
+  1) atacante -> http://nginx/health          -> HTTP 200    (OK: entrada permitida)
+  2) atacante -> http://api:5000/health        -> HTTP 000    (BLOQUEADO: no resuelve/alcanza)
+  3) api      -> http://1.1.1.1 (internet)     -> Network is unreachable (Errno 101)  (SIN EGRESS)
+  4) atacante -> http://1.1.1.1 (internet)     -> HTTP 301    (OK: frontend con egress)
+
+FUNCIONALIDAD Y DETECCION TRAS LA SEGMENTACION (sin regresiones)
+----------------------------------------------------------------
+  SQLi 401 | BOLA propio 200 | BOLA ajeno 403 | cmd-inj 400
+  Wazuh sigue detectando: disparan reglas 100101 (cmd inj) y 100103 (BOLA base).
+  Contenedores api/nginx/wazuh = healthy; atacante = up.
+
+NOTA: con la nueva subred 'backend', el Src IP observado por la API pasa a ser
+172.21.0.3 (Nginx). Sigue siendo el proxy: atribuir la IP real del atacante es
+la mejora futura via cabecera X-Forwarded-For.

@@ -1,0 +1,48 @@
+===========================================================================
+ FASE 3 - PASO 4: HARDENING DE CONTENEDORES (CIS Docker)  -  RESUMEN
+ Fecha: 2026-12-06
+ Evidencia cruda: 01_docker-bench_ANTES_limpio.txt  /  04_docker-bench_DESPUES.txt
+===========================================================================
+
+METRICA PRINCIPAL (hallazgos WARN que mencionan contenedores lab-*)
+    ANTES   : 45
+    DESPUES : 19      (-58 %)
+
+CAMBIOS APLICADOS EN docker-compose.yml (y Dockerfile de la API)
+-----------------------------------------------------------------
+  api     : usuario no-root (appuser uid 1000), read_only + tmpfs /tmp (DB en /tmp),
+            cap_drop ALL, no-new-privileges, mem/cpu/pids limit, healthcheck /health,
+            sysctl ping_group_range (ICMP sin privilegios), se retira cap_net_raw de ping.
+  nginx   : read_only + tmpfs (/tmp,/var/run,/var/cache/nginx,/var/log/nginx),
+            cap_drop ALL + cap_add minimas (NET_BIND_SERVICE,CHOWN,SETGID,SETUID),
+            no-new-privileges, limites, healthcheck (nginx -t), puerto a 127.0.0.1.
+  wazuh   : no-new-privileges, limites (mem 1g), healthcheck (wazuh-control status).
+  atacante: no-new-privileges, limites.
+
+HALLAZGOS CORREGIDOS (ya NO aparecen para los contenedores indicados)
+---------------------------------------------------------------------
+  4.1  Running as root .............. CORREGIDO en lab-api (ahora uid 1000)
+  5.12 Root FS R/W .................. CORREGIDO en lab-api y lab-nginx
+  5.10 Sin limite de memoria ........ CORREGIDO en los 4
+  5.11 Sin limite de CPU ............ CORREGIDO en los 4 (cpu_shares)
+  5.28 Sin limite de PIDs ........... CORREGIDO en los 4
+  5.13 Puerto en 0.0.0.0 ............ CORREGIDO en lab-nginx (127.0.0.1)
+  4.6/5.26 Sin healthcheck .......... CORREGIDO en api, nginx, wazuh
+  5.25 Puede adquirir privilegios ... CORREGIDO en los 4 (no-new-privileges)
+
+HALLAZGOS RESIDUALES (19) - JUSTIFICADOS
+----------------------------------------
+  Running as root: nginx (master root por diseno), wazuh (requiere root),
+      atacante (caja de pentest, root intencional). [lab-api ya NO es root]
+  No AppArmorProfile: los 4 -> el kernel WSL2 de Docker Desktop no tiene el LSM
+      AppArmor; Docker no puede aplicar perfiles. Limitacion del entorno.
+  Capabilities added a nginx -> compromiso necesario para servir en :80.
+  Root FS R/W: wazuh y atacante -> requieren FS escribible por diseno.
+  MaximumRetryCount != 5: los 4 -> politica 'unless-stopped' intencional.
+  Health check not set: atacante -> excluido a proposito (adversario, no servicio).
+
+VERIFICACION FUNCIONAL POST-HARDENING (todo OK)
+-----------------------------------------------
+  /health 200 | SQLi 401 | login 200+JWT | BOLA 401/200/403 | cmd-inj 400 | ping 200
+  Wazuh sigue detectando intentos (reglas 100101 y 100102 disparan).
+  Contenedores: api/nginx/wazuh = healthy; atacante = up.

@@ -1,0 +1,47 @@
+===========================================================================
+ FASE 3 - PASO 2: CORRECCION DE VULNERABILIDADES (ERRADICACION)
+ Fecha: 2026-12-06
+ Archivos: api/app.py (endurecido)  |  api/app_vulnerable.py (respaldo Fase 1)
+===========================================================================
+
+CAMBIOS APLICADOS
+-----------------
+VULN 1  SQLi / bypass de autenticacion
+    ANTES:  query = "... WHERE username='%s' AND password='%s'" % (u, p)   (concatenacion)
+    AHORA:  c.execute("... WHERE username = ?", (u,)) + check_password_hash()
+            + contrasenas almacenadas con hash (werkzeug), mensaje de error generico.
+
+VULN 2  BOLA / IDOR
+    ANTES:  GET /users/<id> sin validar propiedad del objeto.
+    AHORA:  requiere JWT valido (Bearer). Autorizacion por objeto:
+            si token.sub != uid  ->  403. Solo el propietario lee su recurso.
+
+VULN 3  Inyeccion de comandos / RCE
+    ANTES:  os.popen("ping -c 1 " + host)   (shell + concatenacion)
+    AHORA:  validacion estricta de 'host' (ipaddress / hostname) + subprocess.run
+            con lista de argumentos (sin shell) y timeout. Requiere JWT.
+
+AUTENTICACION (apoyo para el fix de BOLA)
+    JWT HS256 de vida corta (15 min), secreto via env JWT_SECRET (docker-compose.yml).
+
+===========================================================================
+ VERIFICACION (ataques lanzados desde lab-atacante contra http://nginx)
+===========================================================================
+A) SQLi bypass    {"username":"admin' -- ","password":"x"}        -> HTTP 401  (BLOQUEADO)
+B) Login legitimo {"username":"admin","password":"s3cr3t"}        -> HTTP 200  + token JWT
+C) BOLA sin token GET /users/1                                    -> HTTP 401  (requiere auth)
+D) BOLA propio    GET /users/1  (Bearer token de admin, id=1)     -> HTTP 200  {"saldo":"100000"...}
+E) BOLA ajeno     GET /users/2  (Bearer token de admin, id=1)     -> HTTP 403  "no eres el propietario"
+F) Cmd injection  {"host":"127.0.0.1; id"}  (con token)           -> HTTP 400  "host invalido" (no ejecuta 'id')
+G) Ping legitimo  {"host":"127.0.0.1"}      (con token)           -> HTTP 200  salida de ping limpia (sin uid=root)
+
+===========================================================================
+ DETECCION AUN ACTIVA (Fase 2 sigue funcionando sobre los INTENTOS)
+===========================================================================
+El logging JSON se mantiene, por lo que los intentos (aunque bloqueados) se
+siguen registrando y Wazuh los detecta:
+
+  Rule: 100102 (level 12) -> 'Posible inyeccion SQL contra la API REST'
+  Rule: 100101 (level 12) -> 'Posible inyeccion de comandos contra la API REST'
+
+RESULTADO: ataques DETECTADOS + BLOQUEADOS (escenario objetivo de la Fase 4).
