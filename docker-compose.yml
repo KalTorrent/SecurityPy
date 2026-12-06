@@ -3,9 +3,10 @@ services:
     build: ./api
     container_name: lab-api
     networks: [redlab]
-    # Publicada SOLO en localhost: Nginx es la unica puerta de entrada real
     ports:
       - "127.0.0.1:5000:5000"
+    volumes:
+      - apilogs:/var/log/api
     restart: unless-stopped
 
   nginx:
@@ -14,7 +15,7 @@ services:
     depends_on: [api]
     networks: [redlab]
     ports:
-      - "8081:80"        # entrada para pruebas desde Windows: http://localhost:8081
+      - "8081:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     restart: unless-stopped
@@ -25,6 +26,18 @@ services:
     networks: [redlab]
     restart: unless-stopped
 
+  wazuh:
+    build: ./wazuh
+    container_name: lab-wazuh
+    hostname: lab-wazuh
+    networks: [redlab]
+    volumes:
+      - apilogs:/var/log/api:ro
+    restart: unless-stopped
+
 networks:
   redlab:
     driver: bridge
+
+volumes:
+  apilogs:

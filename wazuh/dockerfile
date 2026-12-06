@@ -1,0 +1,12 @@
+FROM wazuh/wazuh-manager:4.12.0
+
+# ossec.conf se aplica via /wazuh-config-mount (el entrypoint lo copia al arrancar)
+COPY ossec.conf /wazuh-config-mount/etc/ossec.conf
+
+# Reglas y decoders personalizados: horneados directamente en su ruta interna,
+# porque el entrypoint de 4.12 NO copia reglas/decoders desde /wazuh-config-mount
+COPY local_rules.xml /var/ossec/etc/rules/local_rules.xml
+COPY local_decoder.xml /var/ossec/etc/decoders/local_decoder.xml
+
+RUN chown wazuh:wazuh /var/ossec/etc/rules/local_rules.xml \
+                      /var/ossec/etc/decoders/local_decoder.xml || true

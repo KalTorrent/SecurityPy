@@ -1,20 +1,29 @@
-# app.py - API REST intencionalmente vulnerable. SOLO para laboratorio aislado.
 from flask import Flask, request, jsonify
-import sqlite3, os, logging, sys
+import sqlite3, os, json, logging
+from datetime import datetime
 
 app = Flask(__name__)
 
-# Log a stdout: Docker lo captura y el Equipo Azul (Wazuh) lo leera en Fase 2.
-# Registra el CUERPO de la peticion, donde viajan los payloads de inyeccion.
-logging.basicConfig(stream=sys.stdout, level=logging.INFO,
-                    format="%(asctime)s API %(message)s")
+# Log estructurado en JSON para que Wazuh lo decodifique con su decoder integrado.
+os.makedirs("/var/log/api", exist_ok=True)
+event_logger = logging.getLogger("apievents")
+event_logger.setLevel(logging.INFO)
+_fh = logging.FileHandler("/var/log/api/api.log")
+_fh.setFormatter(logging.Formatter("%(message)s"))
+event_logger.addHandler(_fh)
+event_logger.propagate = False
 
 
 @app.before_request
 def log_request():
-    logging.info("src=%s %s %s body=%s",
-                 request.remote_addr, request.method, request.path,
-                 request.get_data(as_text=True))
+    event_logger.info(json.dumps({
+        "event": "api_request",
+        "ts": datetime.utcnow().isoformat(),
+        "src": request.remote_addr,
+        "method": request.method,
+        "path": request.path,
+        "body": request.get_data(as_text=True),
+    }))
 
 
 def init_db():

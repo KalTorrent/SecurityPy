@@ -1,0 +1,2 @@
+<!-- El log de la API se emite en JSON; Wazuh usa su decoder JSON integrado.
+     No se requiere un decoder personalizado. -->
